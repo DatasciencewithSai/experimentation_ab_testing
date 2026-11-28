@@ -1,7 +1,7 @@
 """abtest: design and analyze A/B tests."""
 
 from abtest.bandit import prob_best, simulate_thompson
-from abtest.bayesian import beta_binomial_test
+from abtest.bayesian import bayesian_means_test, beta_binomial_test
 from abtest.diagnostics import aa_test_simulation, srm_test
 from abtest.frequentist import two_proportion_ztest, welch_ttest
 from abtest.quantile import quantile_effect
@@ -28,6 +28,7 @@ __all__ = [
     "Metric",
     "aa_test_simulation",
     "adjust_p_values",
+    "bayesian_means_test",
     "beta_binomial_test",
     "cuped",
     "delta_method_ratio",

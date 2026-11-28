@@ -5,34 +5,39 @@ edge cases, and boundary conditions.
 Run with: python3 tests/test_sanity.py
 """
 
-import sys, math, os
+import math
+import os
+import sys
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import numpy as np
 import pandas as pd
+from components.chart import build_figure
+from core.bayesian import bayesian_prob_binary, get_bayesian_verdict
 from core.msprt import (
-    msprt_statistic,
-    simulate_experiment,
     compute_classical_pvalue,
     get_verdict,
+    msprt_statistic,
+    simulate_experiment,
 )
-from components.chart import build_figure
 
 PASS = "\033[92mPASS\033[0m"
 FAIL = "\033[91mFAIL\033[0m"
 results = []
+
 
 def check(name, condition, detail=""):
     status = PASS if condition else FAIL
     results.append(condition)
     print(f"  [{status}] {name}" + (f"  ({detail})" if detail else ""))
     if not condition:
-        print(f"         ^^^ FAILED")
+        print("         ^^^ FAILED")
+
 
 def section(title):
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  {title}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 # ===========================================================================
@@ -51,29 +56,36 @@ check("Strong effect (10% vs 20%) → Λ >> 20", lam > 1e6, f"Λ={lam:.2e}")
 # Λ grows with sample size when true effect exists
 lam_small = msprt_statistic(10, 100, 15, 100, tau=0.05)
 lam_large = msprt_statistic(100, 1000, 150, 1000, tau=0.05)
-check("Λ grows with n when true effect present", lam_large > lam_small,
-      f"n=100→{lam_small:.4f}, n=1000→{lam_large:.4f}")
+check(
+    "Λ grows with n when true effect present",
+    lam_large > lam_small,
+    f"n=100→{lam_small:.4f}, n=1000→{lam_large:.4f}",
+)
 
 # Λ decreases toward null when no effect and n grows
 lam_s = msprt_statistic(50, 500, 50, 500, tau=0.05)
 lam_l = msprt_statistic(500, 5000, 500, 5000, tau=0.05)
-check("Λ decreases under H0 as n grows", lam_l < lam_s,
-      f"n=500→{lam_s:.4f}, n=5000→{lam_l:.4f}")
+check("Λ decreases under H0 as n grows", lam_l < lam_s, f"n=500→{lam_s:.4f}, n=5000→{lam_l:.4f}")
 
 # Symmetry: swapping control/treatment shouldn't change Λ
 lam_ab = msprt_statistic(100, 1000, 120, 1000, tau=0.02)
 lam_ba = msprt_statistic(120, 1000, 100, 1000, tau=0.02)
-check("Symmetric: swap ctrl/trt → same Λ", abs(lam_ab - lam_ba) < 1e-10,
-      f"ab={lam_ab:.6f}, ba={lam_ba:.6f}")
+check(
+    "Symmetric: swap ctrl/trt → same Λ",
+    abs(lam_ab - lam_ba) < 1e-10,
+    f"ab={lam_ab:.6f}, ba={lam_ba:.6f}",
+)
 
 # tau=MDE: Λ is maximised when tau ≈ observed effect size.
 # tau too small or too large both reduce Λ. Peak should be near tau=0.02 (observed diff).
-lam_at_mde  = msprt_statistic(100, 1000, 120, 1000, tau=0.02)   # tau ≈ observed diff
-lam_too_big = msprt_statistic(100, 1000, 120, 1000, tau=0.10)   # tau >> observed diff
+lam_at_mde = msprt_statistic(100, 1000, 120, 1000, tau=0.02)  # tau ≈ observed diff
+lam_too_big = msprt_statistic(100, 1000, 120, 1000, tau=0.10)  # tau >> observed diff
 lam_too_sml = msprt_statistic(100, 1000, 120, 1000, tau=0.001)  # tau << SE
-check("Λ is highest when tau ≈ observed effect (tau=0.02 beats tau=0.10 and tau=0.001)",
-      lam_at_mde > lam_too_big and lam_at_mde > lam_too_sml,
-      f"tau=0.02→{lam_at_mde:.4f}, tau=0.10→{lam_too_big:.4f}, tau=0.001→{lam_too_sml:.4f}")
+check(
+    "Λ is highest when tau ≈ observed effect (tau=0.02 beats tau=0.10 and tau=0.001)",
+    lam_at_mde > lam_too_big and lam_at_mde > lam_too_sml,
+    f"tau=0.02→{lam_at_mde:.4f}, tau=0.10→{lam_too_big:.4f}, tau=0.001→{lam_too_sml:.4f}",
+)
 
 # Edge: zero observations → returns 1.0
 lam = msprt_statistic(0, 0, 0, 0, tau=0.02)
@@ -92,7 +104,7 @@ lam = msprt_statistic(50, 500, 80, 800, tau=0.02)
 check("Unbalanced groups → returns finite float", math.isfinite(lam), f"Λ={lam:.4f}")
 
 # Λ is always positive
-for ctrl_c, ctrl_n, trt_c, trt_n in [(0,100,5,100),(50,100,50,100),(99,100,1,100)]:
+for ctrl_c, ctrl_n, trt_c, trt_n in [(0, 100, 5, 100), (50, 100, 50, 100), (99, 100, 1, 100)]:
     lam = msprt_statistic(ctrl_c, ctrl_n, trt_c, trt_n, tau=0.05)
     check(f"Λ always positive ({ctrl_c}/{ctrl_n} vs {trt_c}/{trt_n})", lam >= 0, f"Λ={lam:.4f}")
 
@@ -111,7 +123,7 @@ p = compute_classical_pvalue(100, 1000, 200, 1000)
 check("Large effect → p < 0.001", p < 0.001, f"p={p:.6f}")
 
 # p-value always in [0, 1]
-for cc, cn, tc, tn in [(0,100,10,100),(50,100,55,100),(100,100,0,100)]:
+for cc, cn, tc, tn in [(0, 100, 10, 100), (50, 100, 55, 100), (100, 100, 0, 100)]:
     p = compute_classical_pvalue(cc, cn, tc, tn)
     check(f"p ∈ [0,1] for ({cc}/{cn} vs {tc}/{tn})", 0 <= p <= 1, f"p={p:.4f}")
 
@@ -122,8 +134,11 @@ check("Zero observations → p=1.0", p == 1.0, f"p={p}")
 # Two-sided: p-value same when effect is negative
 p_pos = compute_classical_pvalue(100, 1000, 130, 1000)
 p_neg = compute_classical_pvalue(130, 1000, 100, 1000)
-check("Two-sided: p same for positive/negative effect", abs(p_pos - p_neg) < 1e-10,
-      f"p_pos={p_pos:.6f}, p_neg={p_neg:.6f}")
+check(
+    "Two-sided: p same for positive/negative effect",
+    abs(p_pos - p_neg) < 1e-10,
+    f"p_pos={p_pos:.6f}, p_neg={p_neg:.6f}",
+)
 
 
 # ===========================================================================
@@ -147,18 +162,31 @@ section("4. simulate_experiment")
 df = simulate_experiment(baseline_rate=0.10, mde=0.02, n_days=30, daily_traffic=500)
 
 check("Returns DataFrame", isinstance(df, pd.DataFrame))
-check("Has correct columns", list(df.columns) == ["day","control_conversions","treatment_conversions","n_control","n_treatment"])
+check(
+    "Has correct columns",
+    list(df.columns)
+    == ["day", "control_conversions", "treatment_conversions", "n_control", "n_treatment"],
+)
 check("Correct number of rows", len(df) == 30, f"rows={len(df)}")
 check("Days are 1..30", list(df["day"]) == list(range(1, 31)))
 check("n_control final = 30*500", df["n_control"].iloc[-1] == 15000)
-check("Cumulative control conversions monotone increasing", df["control_conversions"].is_monotonic_increasing)
-check("Cumulative treatment conversions monotone increasing", df["treatment_conversions"].is_monotonic_increasing)
+check(
+    "Cumulative control conversions monotone increasing",
+    df["control_conversions"].is_monotonic_increasing,
+)
+check(
+    "Cumulative treatment conversions monotone increasing",
+    df["treatment_conversions"].is_monotonic_increasing,
+)
 
 # Treatment rate > control rate on average (true lift = MDE = 0.02)
 ctrl_rate = df["control_conversions"].iloc[-1] / df["n_control"].iloc[-1]
 trt_rate = df["treatment_conversions"].iloc[-1] / df["n_treatment"].iloc[-1]
-check("Treatment rate > control rate overall", trt_rate > ctrl_rate,
-      f"ctrl={ctrl_rate:.4f}, trt={trt_rate:.4f}")
+check(
+    "Treatment rate > control rate overall",
+    trt_rate > ctrl_rate,
+    f"ctrl={ctrl_rate:.4f}, trt={trt_rate:.4f}",
+)
 
 # Reproducibility: same seed → same results
 df2 = simulate_experiment(baseline_rate=0.10, mde=0.02, n_days=30, daily_traffic=500, seed=42)
@@ -170,8 +198,13 @@ check("Different seed → different results", not df.equals(df3))
 
 # Conversion counts bounded by traffic
 check("Control conversions ≤ n_control", (df["control_conversions"] <= df["n_control"]).all())
-check("Treatment conversions ≤ n_treatment", (df["treatment_conversions"] <= df["n_treatment"]).all())
-check("All conversion counts ≥ 0", (df["control_conversions"] >= 0).all() and (df["treatment_conversions"] >= 0).all())
+check(
+    "Treatment conversions ≤ n_treatment", (df["treatment_conversions"] <= df["n_treatment"]).all()
+)
+check(
+    "All conversion counts ≥ 0",
+    (df["control_conversions"] >= 0).all() and (df["treatment_conversions"] >= 0).all(),
+)
 
 # Edge: 1 day
 df1 = simulate_experiment(0.10, 0.02, n_days=1, daily_traffic=500)
@@ -192,34 +225,52 @@ check("Tiny MDE (0.001) simulation works", len(df_tiny) == 10)
 section("5. Full simulation pipeline")
 
 for baseline, mde, alpha, traffic, days in [
-    (0.10, 0.02, 0.05, 500, 30),   # standard
+    (0.10, 0.02, 0.05, 500, 30),  # standard
     (0.05, 0.01, 0.05, 1000, 60),  # low baseline, long test
-    (0.50, 0.05, 0.05, 200, 14),   # high baseline
-    (0.01, 0.005, 0.10, 5000, 20), # low baseline, high traffic
+    (0.50, 0.05, 0.05, 200, 14),  # high baseline
+    (0.01, 0.005, 0.10, 5000, 20),  # low baseline, high traffic
 ]:
     df = simulate_experiment(baseline, mde, days, traffic)
     records = []
     for _, row in df.iterrows():
-        lam = msprt_statistic(int(row["control_conversions"]), int(row["n_control"]),
-                              int(row["treatment_conversions"]), int(row["n_treatment"]), tau=mde)
-        pval = compute_classical_pvalue(int(row["control_conversions"]), int(row["n_control"]),
-                                        int(row["treatment_conversions"]), int(row["n_treatment"]))
-        records.append({"day": row["day"], "lambda_n": lam, "p_value": pval,
-                         "verdict": get_verdict(lam, alpha)})
+        lam = msprt_statistic(
+            int(row["control_conversions"]),
+            int(row["n_control"]),
+            int(row["treatment_conversions"]),
+            int(row["n_treatment"]),
+            tau=mde,
+        )
+        pval = compute_classical_pvalue(
+            int(row["control_conversions"]),
+            int(row["n_control"]),
+            int(row["treatment_conversions"]),
+            int(row["n_treatment"]),
+        )
+        records.append(
+            {
+                "day": row["day"],
+                "lambda_n": lam,
+                "p_value": pval,
+                "verdict": get_verdict(lam, alpha),
+            }
+        )
     res = pd.DataFrame(records)
 
     all_finite = res["lambda_n"].apply(math.isfinite).all()
     all_positive = (res["lambda_n"] > 0).all()
     p_bounded = ((res["p_value"] >= 0) & (res["p_value"] <= 1)).all()
-    check(f"Pipeline ok: baseline={baseline}, mde={mde}, alpha={alpha}, traffic={traffic}, days={days}",
-          all_finite and all_positive and p_bounded,
-          f"finite={all_finite}, positive={all_positive}, p_bounded={p_bounded}")
+    check(
+        f"Pipeline ok: baseline={baseline}, mde={mde}, alpha={alpha}, traffic={traffic}, days={days}",
+        all_finite and all_positive and p_bounded,
+        f"finite={all_finite}, positive={all_positive}, p_bounded={p_bounded}",
+    )
 
 
 # ===========================================================================
 # 6. Live monitoring — data parsing (mirrors the callback logic)
 # ===========================================================================
 section("6. Live monitoring — data parsing")
+
 
 def parse_live_rows(table_data):
     rows = []
@@ -230,20 +281,38 @@ def parse_live_rows(table_data):
             tu = int(float(r["trt_users"]))
             tc = int(float(r["trt_conv"]))
             if cu > 0 and tu > 0 and cc >= 0 and tc >= 0:
-                rows.append({"day": r["day"], "ctrl_users": cu, "ctrl_conv": cc,
-                              "trt_users": tu, "trt_conv": tc})
+                rows.append(
+                    {
+                        "day": r["day"],
+                        "ctrl_users": cu,
+                        "ctrl_conv": cc,
+                        "trt_users": tu,
+                        "trt_conv": tc,
+                    }
+                )
         except (TypeError, ValueError):
             continue
     return rows
 
+
 # Normal input
-table = [{"day": i, "ctrl_users": i*500, "ctrl_conv": int(i*50), "trt_users": i*500, "trt_conv": int(i*60)}
-         for i in range(1, 6)]
+table = [
+    {
+        "day": i,
+        "ctrl_users": i * 500,
+        "ctrl_conv": int(i * 50),
+        "trt_users": i * 500,
+        "trt_conv": int(i * 60),
+    }
+    for i in range(1, 6)
+]
 rows = parse_live_rows(table)
 check("5 complete rows parsed correctly", len(rows) == 5)
 
 # Mixed filled/empty (trailing None rows)
-table2 = table + [{"day": 6, "ctrl_users": None, "ctrl_conv": None, "trt_users": None, "trt_conv": None}]
+table2 = table + [
+    {"day": 6, "ctrl_users": None, "ctrl_conv": None, "trt_users": None, "trt_conv": None}
+]
 rows2 = parse_live_rows(table2)
 check("None rows are skipped", len(rows2) == 5)
 
@@ -273,32 +342,59 @@ rows7 = parse_live_rows(table7)
 check("Conversions > users → parsed without crash", len(rows7) == 1)
 
 # All empty → returns empty list
-table8 = [{"day": i, "ctrl_users": None, "ctrl_conv": None, "trt_users": None, "trt_conv": None}
-          for i in range(1, 32)]
+table8 = [
+    {"day": i, "ctrl_users": None, "ctrl_conv": None, "trt_users": None, "trt_conv": None}
+    for i in range(1, 32)
+]
 rows8 = parse_live_rows(table8)
 check("All-empty table → 0 rows", len(rows8) == 0)
 
 # Negative effect (treatment worse than control)
 table9 = [{"day": 1, "ctrl_users": 1000, "ctrl_conv": 150, "trt_users": 1000, "trt_conv": 80}]
 rows9 = parse_live_rows(table9)
-lam_neg = msprt_statistic(rows9[0]["ctrl_conv"], rows9[0]["ctrl_users"],
-                           rows9[0]["trt_conv"], rows9[0]["trt_users"], tau=0.05)
-check("Negative effect → Λ still finite positive", math.isfinite(lam_neg) and lam_neg > 0,
-      f"Λ={lam_neg:.4f}")
+lam_neg = msprt_statistic(
+    rows9[0]["ctrl_conv"],
+    rows9[0]["ctrl_users"],
+    rows9[0]["trt_conv"],
+    rows9[0]["trt_users"],
+    tau=0.05,
+)
+check(
+    "Negative effect → Λ still finite positive",
+    math.isfinite(lam_neg) and lam_neg > 0,
+    f"Λ={lam_neg:.4f}",
+)
 
 # Very large numbers (big platform)
-table10 = [{"day": 1, "ctrl_users": 5_000_000, "ctrl_conv": 250_000,
-            "trt_users": 5_000_000, "trt_conv": 275_000}]
+table10 = [
+    {
+        "day": 1,
+        "ctrl_users": 5_000_000,
+        "ctrl_conv": 250_000,
+        "trt_users": 5_000_000,
+        "trt_conv": 275_000,
+    }
+]
 rows10 = parse_live_rows(table10)
-lam_big = msprt_statistic(rows10[0]["ctrl_conv"], rows10[0]["ctrl_users"],
-                           rows10[0]["trt_conv"], rows10[0]["trt_users"], tau=0.005)
+lam_big = msprt_statistic(
+    rows10[0]["ctrl_conv"],
+    rows10[0]["ctrl_users"],
+    rows10[0]["trt_conv"],
+    rows10[0]["trt_users"],
+    tau=0.005,
+)
 check("Very large numbers (5M users) → Λ finite", math.isfinite(lam_big), f"Λ={lam_big:.2e}")
 
 # Single day of data
 table11 = [{"day": 1, "ctrl_users": 500, "ctrl_conv": 50, "trt_users": 500, "trt_conv": 60}]
 rows11 = parse_live_rows(table11)
-lam1 = msprt_statistic(rows11[0]["ctrl_conv"], rows11[0]["ctrl_users"],
-                        rows11[0]["trt_conv"], rows11[0]["trt_users"], tau=0.02)
+lam1 = msprt_statistic(
+    rows11[0]["ctrl_conv"],
+    rows11[0]["ctrl_users"],
+    rows11[0]["trt_conv"],
+    rows11[0]["trt_users"],
+    tau=0.02,
+)
 check("Single day of data → valid Λ", math.isfinite(lam1), f"Λ={lam1:.4f}")
 
 
@@ -309,25 +405,36 @@ section("7. Live monitoring — mSPRT correctness")
 
 # Λ should grow day by day when true effect is consistent
 days_data = [
-    (1,  500,  50,  500,  61),
-    (2,  1000, 100, 1000, 122),
-    (3,  1500, 149, 1500, 184),
-    (4,  2000, 200, 2000, 244),
-    (5,  2500, 250, 2500, 305),
+    (1, 500, 50, 500, 61),
+    (2, 1000, 100, 1000, 122),
+    (3, 1500, 149, 1500, 184),
+    (4, 2000, 200, 2000, 244),
+    (5, 2500, 250, 2500, 305),
     (10, 5000, 498, 5000, 612),
     (20, 10000, 998, 10000, 1224),
 ]
 lambdas = [msprt_statistic(cc, cu, tc, tu, tau=0.02) for _, cu, cc, tu, tc in days_data]
-check("Λ is generally increasing over days with consistent effect",
-      lambdas[-1] > lambdas[0], f"Day1={lambdas[0]:.3f}, Day20={lambdas[-1]:.3f}")
+check(
+    "Λ is generally increasing over days with consistent effect",
+    lambdas[-1] > lambdas[0],
+    f"Day1={lambdas[0]:.3f}, Day20={lambdas[-1]:.3f}",
+)
 
 # p-value decreases as more data comes in with a real effect
 pvals = [compute_classical_pvalue(cc, cu, tc, tu) for _, cu, cc, tu, tc in days_data]
-check("p-value decreases as n grows with real effect",
-      pvals[-1] < pvals[0], f"Day1={pvals[0]:.4f}, Day20={pvals[-1]:.4f}")
+check(
+    "p-value decreases as n grows with real effect",
+    pvals[-1] < pvals[0],
+    f"Day1={pvals[0]:.4f}, Day20={pvals[-1]:.4f}",
+)
 
 # Verdicts are correct strings
-for lam, expected in [(25.0, "Stop — Significant"), (5.0, "Continue"), (19.99, "Continue"), (20.0, "Stop — Significant")]:
+for lam, expected in [
+    (25.0, "Stop — Significant"),
+    (5.0, "Continue"),
+    (19.99, "Continue"),
+    (20.0, "Stop — Significant"),
+]:
     v = get_verdict(lam, 0.05)
     check(f"Verdict correct for Λ={lam}", v == expected, f"got='{v}'")
 
@@ -337,29 +444,52 @@ for lam, expected in [(25.0, "Stop — Significant"), (5.0, "Continue"), (19.99,
 # ===========================================================================
 section("8. Chart building — edge cases")
 
-from core.bayesian import bayesian_prob_binary, get_bayesian_verdict
 
 def _make_row(day, lam, p):
     """Helper: build a results row with all columns build_figure expects."""
     return {
-        "day": day, "lambda_n": lam, "bayes_prob": 0.5, "p_value": p,
+        "day": day,
+        "lambda_n": lam,
+        "bayes_prob": 0.5,
+        "p_value": p,
         "verdict_msprt": get_verdict(lam, 0.05),
         "verdict_bayes": get_bayesian_verdict(0.5),
     }
+
 
 # Normal 30-day results
 df = simulate_experiment(0.10, 0.02, 30, 500)
 records = []
 for row in df.itertuples():
-    lam  = msprt_statistic(int(row.control_conversions), int(row.n_control),
-                           int(row.treatment_conversions), int(row.n_treatment), tau=0.02)
-    prob = bayesian_prob_binary(int(row.control_conversions), int(row.n_control),
-                                int(row.treatment_conversions), int(row.n_treatment))
-    pval = compute_classical_pvalue(int(row.control_conversions), int(row.n_control),
-                                    int(row.treatment_conversions), int(row.n_treatment))
-    records.append({"day": int(row.day), "lambda_n": lam, "bayes_prob": prob, "p_value": pval,
-                    "verdict_msprt": get_verdict(lam, 0.05),
-                    "verdict_bayes": get_bayesian_verdict(prob)})
+    lam = msprt_statistic(
+        int(row.control_conversions),
+        int(row.n_control),
+        int(row.treatment_conversions),
+        int(row.n_treatment),
+        tau=0.02,
+    )
+    prob = bayesian_prob_binary(
+        int(row.control_conversions),
+        int(row.n_control),
+        int(row.treatment_conversions),
+        int(row.n_treatment),
+    )
+    pval = compute_classical_pvalue(
+        int(row.control_conversions),
+        int(row.n_control),
+        int(row.treatment_conversions),
+        int(row.n_treatment),
+    )
+    records.append(
+        {
+            "day": int(row.day),
+            "lambda_n": lam,
+            "bayes_prob": prob,
+            "p_value": pval,
+            "verdict_msprt": get_verdict(lam, 0.05),
+            "verdict_bayes": get_bayesian_verdict(prob),
+        }
+    )
 res = pd.DataFrame(records)
 
 try:
@@ -411,8 +541,10 @@ for alpha in [0.01, 0.05, 0.10, 0.20]:
     lam_above = msprt_statistic(200, 1000, 300, 1000, tau=0.10)
     verdict = get_verdict(lam_above, alpha)
     p = compute_classical_pvalue(200, 1000, 300, 1000)
-    check(f"alpha={alpha}: threshold={threshold}, p={p:.4f}, verdict='{verdict}'",
-          isinstance(verdict, str))
+    check(
+        f"alpha={alpha}: threshold={threshold}, p={p:.4f}, verdict='{verdict}'",
+        isinstance(verdict, str),
+    )
 
 
 # ===========================================================================
@@ -422,12 +554,12 @@ total = len(results)
 passed = sum(results)
 failed = total - passed
 
-print(f"\n{'='*60}")
+print(f"\n{'=' * 60}")
 print(f"  RESULTS: {passed}/{total} passed", end="")
 if failed:
     print(f"  — \033[91m{failed} FAILED\033[0m")
 else:
-    print(f"  — \033[92mAll tests passed\033[0m")
-print(f"{'='*60}\n")
+    print("  — \033[92mAll tests passed\033[0m")
+print(f"{'=' * 60}\n")
 
 sys.exit(0 if failed == 0 else 1)

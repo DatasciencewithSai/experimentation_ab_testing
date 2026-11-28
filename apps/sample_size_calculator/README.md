@@ -1,6 +1,6 @@
 # A/B Test Sample Size Calculator
 
-A professional Dash + Plotly web application for planning statistically valid A/B tests for conversion-rate experiments. The calculator uses a fixed-horizon two-sample z-test for proportions through the industry-standard `statsmodels` library.
+A professional Dash + Plotly web application for planning statistically valid A/B tests for conversion-rate experiments. The calculator uses a fixed-horizon two-sample z-test for proportions; the math comes from the `abtest` package at the root of this repo (the same functions the [web calculator](../../site/) is checked against).
 
 ## What the app does
 
@@ -16,8 +16,8 @@ A professional Dash + Plotly web application for planning statistically valid A/
 This app uses:
 
 - Two-sample z-test planning for binary outcomes
-- `statsmodels.stats.power.NormalIndPower.solve_power`
-- `statsmodels.stats.proportion.proportion_effectsize`
+- `abtest.plan_proportions` (pooled-variance sample size formula) and `abtest.power_proportions`
+- Cohen's h, shown as a standardized effect size for reference
 - A fixed-horizon design with 50/50 traffic allocation
 - A two-sided test assumption
 
@@ -26,10 +26,11 @@ This makes it a practical planning tool for classic conversion-rate A/B tests wh
 ## Project structure
 
 ```text
-sample_size_calculator_ab_test/
+apps/sample_size_calculator/
 ├── app.py
 ├── calculator.py
-├── requirements.txt
+├── requirements.txt   # installs abtest from ../.. in editable mode
+├── tests/
 ├── README.md
 └── assets/
     └── styles.css

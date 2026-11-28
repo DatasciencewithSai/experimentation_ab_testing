@@ -1,4 +1,5 @@
-"""Bayesian analysis of conversion rates with a Beta-Binomial model."""
+"""Bayesian comparison of two arms: Beta-Binomial for conversion rates,
+Student-t posteriors (flat prior) for means."""
 
 from __future__ import annotations
 
@@ -33,6 +34,43 @@ def beta_binomial_test(
     return BayesResult(
         prob_b_beats_a=float((diff > 0).mean()),
         expected_lift=float((diff / pa).mean()),
+        expected_loss_choosing_b=float(np.maximum(-diff, 0).mean()),
+        expected_loss_choosing_a=float(np.maximum(diff, 0).mean()),
+    )
+
+
+def bayesian_means_test(
+    mean_a: float,
+    var_a: float,
+    n_a: int,
+    mean_b: float,
+    var_b: float,
+    n_b: int,
+    draws: int = 200_000,
+    seed: int | None = 0,
+) -> BayesResult:
+    """Monte Carlo comparison of two means from summary statistics.
+
+    With a flat prior on (mean, log sd), each arm's mean has a Student-t posterior
+    with n - 1 degrees of freedom, centred on the sample mean with scale sqrt(var / n).
+    expected_lift is E[(mu_b - mu_a) / mu_a] evaluated at the posterior draws, so it is
+    only meaningful when mean_a is far from 0.
+    """
+    if n_a < 2 or n_b < 2:
+        raise ValueError("need at least 2 observations per arm")
+    if var_a < 0 or var_b < 0:
+        raise ValueError("variances must be >= 0")
+    if draws < 1:
+        raise ValueError("draws must be >= 1")
+    rng = np.random.default_rng(seed)
+    mu_a = mean_a + np.sqrt(var_a / n_a) * rng.standard_t(n_a - 1, draws)
+    mu_b = mean_b + np.sqrt(var_b / n_b) * rng.standard_t(n_b - 1, draws)
+    diff = mu_b - mu_a
+    with np.errstate(divide="ignore", invalid="ignore"):
+        lift = float((diff / mu_a).mean())
+    return BayesResult(
+        prob_b_beats_a=float((diff > 0).mean()),
+        expected_lift=lift,
         expected_loss_choosing_b=float(np.maximum(-diff, 0).mean()),
         expected_loss_choosing_a=float(np.maximum(diff, 0).mean()),
     )

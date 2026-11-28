@@ -17,8 +17,12 @@ Python package `abtest` (src layout) for A/B test design and analysis.
 
 ## Apps
 - `apps/<name>/` are self-contained Dash apps with their own `requirements.txt` and venv; run them from their folder.
-- They are mid-migration onto `abtest`; see `docs/REPO_PLAN.md` before changing their math.
-- `apps/sequential_monitor` tests: `python tests/test_sanity.py` from that folder.
+- Both apps import `abtest` (their requirements install it from `../..`); keep math in the library.
+- `apps/sequential_monitor` tests: `python tests/test_sanity.py`; `apps/sample_size_calculator`: `pytest -q tests` (from each folder).
+
+## Site
+- `site/` is the static calculator on GitHub Pages (`.github/workflows/pages.yml`, deploys on push to `main`).
+- `site/calc.js` mirrors `sample_size.py` / `sequential.py`; change both together. `tests/test_site_parity.py` checks them (needs Node).
 
 ## Workflow
 - Run tests and ruff before every commit; CI (`.github/workflows/ci.yml`) must stay green.

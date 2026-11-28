@@ -1,70 +1,55 @@
 """
 Bayesian sequential testing — Beta-Binomial (binary) and t-posterior (continuous).
 
-Binary:  conjugate Beta prior updated with daily conversions.
-         P(treatment > control) via Monte Carlo over Beta posteriors.
+Thin wrappers over `abtest.beta_binomial_test` and `abtest.bayesian_means_test`
+that keep the app-facing names and verdict strings.
 
-Continuous: flat Normal prior, posterior ~ t(n-1, x̄, SE).
-            P(treatment > control) via Monte Carlo over t posteriors.
-
-Both methods use 50,000 Monte Carlo samples for ~0.2% estimation variance.
+Binary:     Beta(1, 1) prior updated with conversions.
+Continuous: flat prior, posterior of each mean ~ t(n-1, x̄, SE).
 """
 
-import numpy as np
-from scipy import stats
+from abtest import bayesian_means_test, beta_binomial_test
 
 
 def bayesian_prob_binary(
-    x_conversions: int, x_n: int,
-    y_conversions: int, y_n: int,
+    x_conversions: int,
+    x_n: int,
+    y_conversions: int,
+    y_n: int,
     n_samples: int = 50_000,
+    seed: int | None = None,
 ) -> float:
-    """
-    P(θ_treatment > θ_control) using Beta-Binomial conjugate model.
-
-    Prior: Beta(1, 1) — uniform / non-informative.
-    Posterior after data: Beta(1 + conversions, 1 + non-conversions).
-
-    Returns probability in [0, 1].
-    """
+    """P(rate_treatment > rate_control) under Beta(1, 1) priors. 0.5 with no data."""
     if x_n == 0 or y_n == 0:
         return 0.5
-
-    alpha_c = 1 + x_conversions
-    beta_c  = 1 + x_n - x_conversions
-    alpha_t = 1 + y_conversions
-    beta_t  = 1 + y_n - y_conversions
-
-    rng = np.random.default_rng(None)
-    ctrl_samples = rng.beta(alpha_c, beta_c, n_samples)
-    trt_samples  = rng.beta(alpha_t, beta_t, n_samples)
-
-    return float(np.mean(trt_samples > ctrl_samples))
+    return beta_binomial_test(
+        x_conversions, x_n, y_conversions, y_n, draws=n_samples, seed=seed
+    ).prob_b_beats_a
 
 
 def bayesian_prob_continuous(
-    x_mean: float, x_var: float, x_n: int,
-    y_mean: float, y_var: float, y_n: int,
+    x_mean: float,
+    x_var: float,
+    x_n: int,
+    y_mean: float,
+    y_var: float,
+    y_n: int,
     n_samples: int = 50_000,
+    seed: int | None = None,
 ) -> float:
-    """
-    P(μ_treatment > μ_control) using t-distribution posteriors (flat prior).
-
-    With a flat prior on the mean, the posterior is:
-        μ | data ~ t(df=n-1, loc=x̄, scale=SE)  where SE = sqrt(var/n)
-
-    Returns probability in [0, 1].
-    """
+    """P(mean_treatment > mean_control) with t posteriors (flat prior). 0.5 with no data."""
     if x_n < 2 or y_n < 2:
         return 0.5
-
-    se_x = np.sqrt(max(x_var, 1e-12) / x_n)
-    se_y = np.sqrt(max(y_var, 1e-12) / y_n)
-
-    ctrl_samples = stats.t.rvs(df=x_n - 1, loc=x_mean, scale=se_x, size=n_samples)
-    trt_samples  = stats.t.rvs(df=y_n - 1, loc=y_mean, scale=se_y, size=n_samples)
-
-    return float(np.mean(trt_samples > ctrl_samples))
+    return bayesian_means_test(
+        x_mean,
+        max(x_var, 1e-12),
+        x_n,
+        y_mean,
+        max(y_var, 1e-12),
+        y_n,
+        draws=n_samples,
+        seed=seed,
+    ).prob_b_beats_a
 
 
 def get_bayesian_verdict(prob: float, threshold: float = 0.95) -> str:

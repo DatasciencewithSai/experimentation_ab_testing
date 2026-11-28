@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from dash import Dash, Input, Output, dcc, html
 import plotly.graph_objects as go
-
 from calculator import (
     CalculatorInputs,
     build_effect_comparison,
@@ -10,7 +8,7 @@ from calculator import (
     calculate_sample_size,
     validate_inputs,
 )
-
+from dash import Dash, Input, Output, dcc, html
 
 app = Dash(__name__)
 server = app.server
@@ -66,7 +64,7 @@ app.layout = html.Div(
                         html.P(
                             "Plan statistically valid experiments for conversion-rate "
                             "changes using a two-sample z-test for proportions, "
-                            "powered by statsmodels."
+                            "powered by the abtest library."
                         ),
                     ],
                 ),
@@ -255,7 +253,9 @@ app.layout = html.Div(
                         dcc.Graph(
                             id="effect-comparison",
                             config={"displayModeBar": False},
-                            figure=empty_figure("Enter valid inputs to compare sample sizes across lifts."),
+                            figure=empty_figure(
+                                "Enter valid inputs to compare sample sizes across lifts."
+                            ),
                         ),
                     ],
                 ),
@@ -412,9 +412,7 @@ def update_dashboard(
     )
 
     relative_effect_text = (
-        f"{results.relative_effect * 100:.2f}%"
-        if results.relative_effect is not None
-        else "N/A"
+        f"{results.relative_effect * 100:.2f}%" if results.relative_effect is not None else "N/A"
     )
 
     duration_text = (

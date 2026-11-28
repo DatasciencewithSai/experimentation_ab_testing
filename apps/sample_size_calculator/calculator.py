@@ -4,11 +4,13 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from statsmodels.stats.power import NormalIndPower
-from statsmodels.stats.proportion import proportion_effectsize
+
+from abtest import plan_proportions, power_proportions
 
 
-power_solver = NormalIndPower()
+def cohens_h(p1: float, p2: float) -> float:
+    """Standardized effect size for two proportions (shown for reference only)."""
+    return abs(2 * math.asin(math.sqrt(p2)) - 2 * math.asin(math.sqrt(p1)))
 
 
 @dataclass(frozen=True)
@@ -56,20 +58,17 @@ def calculate_sample_size(inputs: CalculatorInputs) -> CalculatorResults:
     if inputs.baseline_rate != 0:
         relative_effect = absolute_effect / inputs.baseline_rate
 
-    effect_size = abs(
-        proportion_effectsize(inputs.baseline_rate, inputs.expected_rate)
+    effect_size = cohens_h(inputs.baseline_rate, inputs.expected_rate)
+    plan = plan_proportions(
+        inputs.baseline_rate,
+        absolute_effect,
+        alpha=inputs.alpha,
+        power=inputs.power,
+        daily_traffic=inputs.daily_visitors,
     )
-    sample_per_group = math.ceil(
-        power_solver.solve_power(
-            effect_size=effect_size,
-            power=inputs.power,
-            alpha=inputs.alpha,
-            ratio=1.0,
-            alternative="two-sided",
-        )
-    )
-    total_sample_size = sample_per_group * 2
-    estimated_days = math.ceil(total_sample_size / inputs.daily_visitors)
+    sample_per_group = plan.n_control
+    total_sample_size = plan.total
+    estimated_days = plan.days
     estimated_weeks = round(estimated_days / 7, 1)
 
     return CalculatorResults(
@@ -83,22 +82,16 @@ def calculate_sample_size(inputs: CalculatorInputs) -> CalculatorResults:
     )
 
 
-def build_power_curve(inputs: CalculatorInputs, target_sample_per_group: int) -> tuple[np.ndarray, np.ndarray]:
+def build_power_curve(
+    inputs: CalculatorInputs, target_sample_per_group: int
+) -> tuple[np.ndarray, np.ndarray]:
     max_sample = max(200, int(target_sample_per_group * 1.8))
     min_sample = max(20, int(target_sample_per_group * 0.2))
     sample_sizes = np.linspace(min_sample, max_sample, 40)
-    effect_size = abs(
-        proportion_effectsize(inputs.baseline_rate, inputs.expected_rate)
-    )
+    mde = inputs.expected_rate - inputs.baseline_rate
     powers = np.array(
         [
-            power_solver.power(
-                effect_size=effect_size,
-                nobs1=size,
-                alpha=inputs.alpha,
-                ratio=1.0,
-                alternative="two-sided",
-            )
+            power_proportions(size, inputs.baseline_rate, mde, alpha=inputs.alpha)
             for size in sample_sizes
         ]
     )
@@ -124,16 +117,11 @@ def build_effect_comparison(
     for expected_rate in expected_rates:
         if math.isclose(expected_rate, baseline_rate):
             continue
-        effect_size = abs(proportion_effectsize(baseline_rate, expected_rate))
         plotted_expected_rates.append(expected_rate)
         sample_sizes.append(
-            power_solver.solve_power(
-                effect_size=effect_size,
-                power=power,
-                alpha=alpha,
-                ratio=1.0,
-                alternative="two-sided",
-            )
+            plan_proportions(
+                baseline_rate, expected_rate - baseline_rate, alpha=alpha, power=power
+            ).n_control
         )
         relative_lifts.append(((expected_rate - baseline_rate) / baseline_rate) * 100)
 

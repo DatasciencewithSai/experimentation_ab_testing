@@ -1,3 +1,4 @@
+-e ../..
 dash
 dash-bootstrap-components
 plotly

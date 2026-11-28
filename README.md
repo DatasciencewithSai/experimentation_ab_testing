@@ -34,8 +34,7 @@ To run it locally, open `site/index.html` in a browser.
 | [Sequential test monitor](apps/sequential_monitor/) — mSPRT + Bayesian, peek-safe | `cd apps/sequential_monitor && pip install -r requirements.txt && python app.py` |
 | [Sample size calculator](apps/sample_size_calculator/) — power curve and test duration | `cd apps/sample_size_calculator && pip install -r requirements.txt && python app.py` |
 
-Both were copied from their original repos and still use their own math for now;
-see [docs/REPO_PLAN.md](docs/REPO_PLAN.md) for the plan to move them onto the library.
+Both import their statistics from `abtest`; each app's `requirements.txt` installs the library from the repo root.
 
 ## Install
 

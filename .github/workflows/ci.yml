@@ -40,3 +40,6 @@ jobs:
       - name: Sanity tests
         if: matrix.app == 'sequential_monitor'
         run: python tests/test_sanity.py
+      - name: Calculator tests
+        if: matrix.app == 'sample_size_calculator'
+        run: pip install pytest && python -m pytest -q tests
