@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A/B Test Sample Size Calculator</title>
+  <meta name="description" content="Free A/B test sample size and duration calculator: conversion rates or means, unequal splits, multiple variants, CUPED, cluster randomization and group sequential (peeking) plans.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f6fdf'/%3E%3Cpath d='M7 23l6-8 5 5 7-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>A/B test sample size calculator</h1>
+      <p class="lede">How many users do you need, and how long will the test take? Everything runs in your browser.</p>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <form id="form" class="panel inputs" autocomplete="off" novalidate>
+      <fieldset>
+        <legend>Metric</legend>
+        <div class="seg" role="radiogroup" aria-label="Metric type">
+          <label><input type="radio" name="metric" value="prop" checked><span>Conversion rate</span></label>
+          <label><input type="radio" name="metric" value="mean"><span>Average (revenue, time…)</span></label>
+        </div>
+
+        <div class="field" data-show="prop">
+          <label for="baseline">Baseline conversion rate</label>
+          <div class="unit"><input id="baseline" name="baseline" type="number" step="any" min="0" max="100" value="10"><span>%</span></div>
+        </div>
+        <div class="row" data-show="mean">
+          <div class="field">
+            <label for="mean">Baseline mean</label>
+            <input id="mean" name="mean" type="number" step="any" value="50">
+          </div>
+          <div class="field">
+            <label for="std">Standard deviation</label>
+            <input id="std" name="std" type="number" step="any" min="0" value="80">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="mde">Minimum detectable effect</label>
+          <div class="row tight">
+            <input id="mde" name="mde" type="number" step="any" value="10">
+            <select id="mdeType" name="mdeType" aria-label="MDE type">
+              <option value="rel">% relative</option>
+              <option value="abs">absolute</option>
+            </select>
+          </div>
+          <p class="hint" id="mdeHint"></p>
+        </div>
+
+        <div class="field">
+          <label for="traffic">Eligible users per day <small>(all arms)</small></label>
+          <input id="traffic" name="traffic" type="number" step="1" min="1" value="2000">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Test settings</legend>
+        <div class="row">
+          <div class="field">
+            <label for="alpha">Significance (α)</label>
+            <div class="unit"><input id="alpha" name="alpha" type="number" step="any" min="0" max="50" value="5"><span>%</span></div>
+          </div>
+          <div class="field">
+            <label for="power">Power (1 − β)</label>
+            <div class="unit"><input id="power" name="power" type="number" step="any" min="1" max="99.9" value="80"><span>%</span></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="sides">Hypothesis</label>
+          <select id="sides" name="sides">
+            <option value="2">Two-sided (B ≠ A)</option>
+            <option value="1">One-sided (B better than A)</option>
+          </select>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="variants">Treatment variants</label>
+            <input id="variants" name="variants" type="number" step="1" min="1" max="10" value="1">
+          </div>
+          <div class="field">
+            <label for="control">Control share</label>
+            <div class="unit"><input id="control" name="control" type="number" step="any" min="1" max="99" value="50"><span>%</span></div>
+          </div>
+        </div>
+        <p class="hint" id="splitHint"></p>
+      </fieldset>
+
+      <details id="advanced">
+        <summary>Variance reduction &amp; clustering</summary>
+        <div class="field">
+          <label for="r2">CUPED: variance explained by pre-period data (R²)</label>
+          <div class="unit"><input id="r2" name="r2" type="number" step="any" min="0" max="99" value="0"><span>%</span></div>
+          <p class="hint">Squared correlation between the metric and the same metric before the test. 20–50% is common for engaged users.</p>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="cluster">Units per cluster</label>
+            <input id="cluster" name="cluster" type="number" step="any" min="1" value="1">
+          </div>
+          <div class="field">
+            <label for="icc">ICC</label>
+            <input id="icc" name="icc" type="number" step="any" min="0" max="1" value="0">
+          </div>
+        </div>
+        <p class="hint">Use when you randomize groups (stores, cities, households) but measure individuals. Design effect = 1 + (m − 1) × ICC.</p>
+      </details>
+
+      <fieldset>
+        <legend>Peeking plan</legend>
+        <div class="field">
+          <label for="seq">When will you look at results?</label>
+          <select id="seq" name="seq">
+            <option value="fixed">Once, at the end (fixed horizon)</option>
+            <option value="obf">Several looks: O'Brien-Fleming</option>
+            <option value="pocock">Several looks: Pocock</option>
+          </select>
+        </div>
+        <div class="field" id="looksField" hidden>
+          <label for="looks">Number of looks <small>(equally spaced, incl. the final one)</small></label>
+          <input id="looks" name="looks" type="number" step="1" min="2" max="10" value="4">
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="results" aria-live="polite">
+      <div id="error" class="panel error" hidden></div>
+      <div id="out">
+        <div class="cards">
+          <div class="card accent"><div class="k">Duration</div><div class="v" id="cDays">–</div><div class="s" id="cWeeks"></div></div>
+          <div class="card"><div class="k">Total users</div><div class="v" id="cTotal">–</div><div class="s" id="cTotalSub"></div></div>
+          <div class="card"><div class="k">Control</div><div class="v" id="cControl">–</div><div class="s">users</div></div>
+          <div class="card"><div class="k" id="cVariantLabel">Treatment</div><div class="v" id="cVariant">–</div><div class="s">users</div></div>
+        </div>
+
+        <div class="panel summary">
+          <p id="summary"></p>
+          <div class="actions">
+            <button type="button" id="copyLink">Copy link to this plan</button>
+            <button type="button" id="copyText" class="ghost">Copy summary</button>
+            <span id="copied" class="copied" hidden>Copied</span>
+          </div>
+        </div>
+
+        <div class="panel" id="seqPanel" hidden>
+          <h2>Look-by-look stopping rule</h2>
+          <p class="hint" id="seqIntro"></p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Look</th><th>Day</th><th>Users so far</th><th>Stop if |z| ≥</th><th>…or p ≤</th></tr></thead>
+              <tbody id="seqBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>What can I detect if I stop on day N?</h2>
+          <div class="chart" id="mdeChart"></div>
+        </div>
+        <div class="panel">
+          <h2>Power by day for your MDE</h2>
+          <div class="chart" id="powerChart"></div>
+        </div>
+      </div>
+
+      <div class="panel notes">
+        <h2>How it works</h2>
+        <ul>
+          <li><b>Conversion rates:</b> two-proportion z-test, unequal-allocation formula (Fleiss). <b>Averages:</b> two-sample z/t-test.</li>
+          <li><b>Several variants</b> are each compared with control at α / k (Bonferroni), so the chance of any false winner stays at α.</li>
+          <li><b>CUPED</b> multiplies the sample by (1 − R²); <b>clustering</b> multiplies it by the design effect.</li>
+          <li><b>Peeking plans</b> use Lan-DeMets alpha spending. O'Brien-Fleming barely changes the final threshold and costs only a few % more users; Pocock stops early more easily but needs a larger maximum.</li>
+          <li>Run whole weeks where you can, so weekday and weekend behaviour are both in the data.</li>
+        </ul>
+        <p class="hint">Same math as the open-source Python package <code>abtest</code> (<code>plan_proportions</code>, <code>plan_means</code>, <code>group_sequential_design</code>); a test checks this page against it. <a href="https://github.com/DatasciencewithSai/experimentation_ab_testing">Source on GitHub</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="calc.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
