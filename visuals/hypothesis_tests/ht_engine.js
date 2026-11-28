@@ -72,7 +72,7 @@ const EPS = {
     next:'Pick the question first. The test and the sample size follow.',
   },
 };
-const E = EPS[EPN];
+const E = EPS[EPN] || EPS[3]; // EP 4 is the recap, drawn by renderRecap
 
 // ---------- helpers ----------
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
@@ -141,7 +141,7 @@ const BLOCKS = [
   { title:'Scoreboard',    sub:'Users per arm, same example', y:1124, h:180 },
 ];
 const TIMES = [[2, 10.5], [10.5, 25], [25, 36.5], [36.5, 46.5], [46.5, 53.5]];
-const TOTAL = 60;
+const TOTAL = EPN === 4 ? 30 : 60;
 
 // ---------- background & header ----------
 function background(){
@@ -410,9 +410,101 @@ function footer(t){
   alpha(P(t, 54, 55, eout), () => text(E.next, W/2, 1336, { size:18, w:600, align:'center', color:C.muted }));
 }
 
+
+// ---------- recap (EP 4): the three tests side by side ----------
+const RECAP = [
+  { name:'Two-sided', q:['Did B change conversion,', 'up or down?'], h1:'B − A ≠ 0', n:N2, h0c:0, z:1.959964, tails:2,
+    vs:['reference', C.muted], use:['Either direction matters.', 'The platform default.'], trap:['“Not significant” is', 'not “no harm”.'] },
+  { name:'One-sided', q:['Is B better than A?', ''], h1:'B − A > 0', n:N1, h0c:0, z:1.644854, tails:1,
+    vs:['21% fewer users', C.text], use:['You ship only if B wins;', 'a drop changes nothing.'], trap:['Pick the direction before', 'launch. Blind to drops.'] },
+  { name:'Do-no-harm', q:['Is B no worse than A', 'by more than 0.5 pp?'], h1:'B − A > −0.5 pp', n:NNI, h0c:-.5, z:1.644854, tails:1,
+    vs:['3.0× (worst case)', C.amber], use:['B must not hurt: speed,', 'refactors, guardrails.'], trap:['Agree the margin before', 'launch. Never widen it.'] },
+];
+function recapSe(r){
+  if (r.h0c !== 0) return Math.sqrt(2 * P1 * (1 - P1) / r.n) * 100;
+  const pb = P1 + .005; return Math.sqrt(2 * pb * (1 - pb) / r.n) * 100;
+}
+function miniChart(r, x0, x1, base, k){
+  const lo = -1.5, hi = 1.5, X = v => lerp(x0, x1, (v - lo) / (hi - lo)), s = recapSe(r);
+  const crit = r.h0c + r.z * s, critL = r.h0c - r.z * s, hK = 70 * .2011;
+  const y = v => base - (hK / s) * Math.exp(-.5 * ((v - r.h0c) / s) ** 2) * k;
+  const area = (a, b) => { ctx.beginPath(); ctx.moveTo(X(a), base); for (let v = a; v <= b + 1e-9; v += .01) ctx.lineTo(X(v), y(v)); ctx.lineTo(X(b), base); ctx.closePath(); };
+  ctx.save(); ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x0, base); ctx.lineTo(x1, base); ctx.stroke(); ctx.restore();
+  ctx.save(); area(lo, hi); ctx.fillStyle = 'rgba(143,137,126,.14)'; ctx.fill();
+  ctx.fillStyle = 'rgba(21,23,28,.6)'; area(crit, hi); ctx.fill(); if (r.tails === 2){ area(lo, critL); ctx.fill(); }
+  ctx.beginPath(); for (let v = lo; v <= hi + 1e-9; v += .01) v === lo ? ctx.moveTo(X(v), y(v)) : ctx.lineTo(X(v), y(v));
+  ctx.strokeStyle = C.A; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = C.text; ctx.lineWidth = 1.5;
+  (r.tails === 2 ? [critL, crit] : [crit]).forEach(c => { ctx.beginPath(); ctx.moveTo(X(c), base); ctx.lineTo(X(c), base - 84); ctx.stroke(); });
+  ctx.restore();
+  text('0', X(0), base + 16, { size:11, w:700, font:MONO, align:'center' });
+  if (r.h0c) text('−m', X(r.h0c), base + 16, { size:11, w:700, font:MONO, align:'center' });
+  text(r.tails === 2 ? 'α split over 2 tails' : r.h0c ? 'clear the margin' : 'all α on the right', x1, base - 90, { size:12, w:600, color:C.muted, align:'right' });
+}
+function renderRecap(t){
+  chip('HYPOTHESIS TESTS · RECAP', MX, 40, { size:15, color:C.text, fill:'rgba(21,23,28,.06)', ls:2, h:30 });
+  text('Which test should you run?', MX, 128, { size:54, w:800, ls:-1.2 });
+  text('Checkout redesign · baseline conversion 10% · α 0.05 · power 80%', MX, 170, { size:20, w:500, color:C.muted });
+  const gap = 18, cw = (BW - 2 * gap) / 3, cy = 204, ch = 650;
+  RECAP.forEach((r, i) => {
+    const t0 = 1.2 + i * 2.6, a = P(t, t0, t0 + .6, eout), x = MX + i * (cw + gap);
+    alpha(a, () => {
+      ctx.save(); ctx.translate(x, cy + (1 - a) * 14);
+      ctx.save(); ctx.shadowColor = 'rgba(21,23,28,.08)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 8;
+      rr(0, 0, cw, ch, 20); ctx.fillStyle = C.card; ctx.fill(); ctx.restore();
+      ctx.save(); rr(0, 0, cw, ch, 20); ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+      text(`EPISODE ${i + 1}`, 20, 36, { size:11, w:700, font:MONO, color:C.muted, ls:1.4 });
+      text(r.name, 20, 70, { size:28, w:800, ls:-.5 });
+      lines(r.q, 20, 100, 21, { size:15, w:500, color:C.muted });
+      card(20, 132, cw - 40, 36, { fill:'rgba(47,91,255,.07)', stroke:'rgba(47,91,255,.35)', r:10 });
+      text('H₁', 34, 156, { size:14, w:800, color:C.B });
+      text(r.h1, 64, 156, { size:14, w:700, font:MONO, color:C.B });
+      miniChart(r, 20, cw - 20, 288, P(t, t0 + .3, t0 + 1.2, eout));
+      text('USERS PER ARM', 20, 340, { size:11, w:700, font:MONO, color:C.muted, ls:1.2 });
+      const k = P(t, t0 + .6, t0 + 1.8, eout);
+      text(fmt(r.n * k), 20, 388, { size:44, w:800, ls:-1 });
+      ctx.save(); rr(20, 402, cw - 40, 10, 5); ctx.fillStyle = C.card2; ctx.fill();
+      rr(20, 402, (cw - 40) * r.n / NNI * k, 10, 5); ctx.fillStyle = C.text; ctx.fill(); ctx.restore();
+      text(r.vs[0], 20, 436, { size:14, w:700, font:MONO, color:r.vs[1] });
+      text('USE WHEN', 20, 476, { size:11, w:700, font:MONO, color:C.text, ls:1.2 });
+      lines(r.use, 20, 500, 21, { size:15, w:500 });
+      card(12, 548, cw - 24, 86, { fill:'rgba(184,98,0,.07)', stroke:'rgba(184,98,0,.45)', r:12 });
+      text('⚠ TRAP', 26, 572, { size:11, w:700, font:MONO, color:C.amber, ls:1.2 });
+      lines(r.trap, 26, 596, 21, { size:15, w:500 });
+      ctx.restore();
+    });
+  });
+  const gy = 874, gh = 380;
+  alpha(P(t, 9.6, 10.2, eout), () => {
+    card(MX, gy, BW, gh, { r:20 });
+    text('Pick by the decision you will make', MX + 24, gy + 46, { size:24, w:800 });
+    text('then size the test for it', MX + BW - 24, gy + 44, { size:14, w:500, color:C.muted, align:'right' });
+  });
+  [['Any change, up or down, would change the call', 'Two-sided'],
+   ['You only ship if B is better', 'One-sided'],
+   ['B must not hurt: speed work, refactors, guardrails', 'Do-no-harm']].forEach(([q, ans], i) => {
+    const a = P(t, 10.6 + i * 1.8, 11.2 + i * 1.8, eout), y = gy + 80 + i * 66;
+    alpha(a, () => {
+      card(MX + 24, y, BW - 48, 54, { fill:C.card2, stroke:'none', r:12 });
+      text(q, MX + 44, y + 33, { size:17, w:600 });
+      ctx.save(); ctx.strokeStyle = C.text; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(MX + 690, y + 27); ctx.lineTo(MX + 690 + 60 * P(t, 10.8 + i * 1.8, 11.6 + i * 1.8), y + 27); ctx.stroke(); ctx.restore();
+      chip(ans, MX + BW - 44, y + 12, { size:15, h:30, w:700, align:'right', color:'#FFFFFF', fill:C.text });
+    });
+  });
+  alpha(P(t, 16.4, 17.0, eout), () => {
+    const y = gy + 290;
+    card(MX + 24, y, BW - 48, 66, { fill:'#FFFFFF', stroke:C.text, lw:1.5, r:12 });
+    text('How Spotify combines them: success metrics use a superiority test,', MX + 44, y + 28, { size:16, w:600 });
+    text('guardrails use do-no-harm. Ship only if one wins and none harm.', MX + 44, y + 50, { size:16, w:600 });
+  });
+  alpha(P(t, 18, 19, eout), () => text('MDE 1 pp · do-no-harm margin 0.5 pp · sample sizes from the abtest package', W/2, 1300, { size:15, w:500, align:'center', color:C.muted }));
+}
+
 function render(t){
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-  background(); header();
+  background();
+  if (EPN === 4){ renderRecap(t); return; }
+  header();
   for (let i = 0; i < BLOCKS.length; i++) block(i, t);
   footer(t);
 }
